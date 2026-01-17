@@ -1,0 +1,68 @@
+services:
+  mariadb:
+    image: mariadb:10.11
+    container_name: sprv-mariadb
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-localdevpassword}
+      MYSQL_DATABASE: ${DB_NAME:-sprv_ng}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    networks:
+      - sprv-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: sprv-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - sprv-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      timeout: 20s
+      retries: 10
+
+  web:
+    build: .
+    container_name: sprv-web
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py runserver 0.0.0.0:8000"
+    environment:
+      DEBUG: "True"
+      DJANGO_ENV: "local"
+      DJANGO_SETTINGS_MODULE: "config.settings.local"
+      DB_ENGINE: "django.db.backends.mariadb"
+      DB_NAME: ${DB_NAME:-sprv_ng}
+      DB_USER: "root"
+      DB_PASSWORD: ${DB_PASSWORD:-localdevpassword}
+      DB_HOST: "mariadb"
+      DB_PORT: "3306"
+      REDIS_URL: "redis://redis:6379/0"
+      SECRET_KEY: "Ila195SP"
+      JWT_SECRET_KEY: "Ila195SP"
+      CORS_ALLOWED_ORIGINS: "http://localhost:3000,http://localhost:8000,http://127.0.0.1:8000"
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - sprv-network
+
+volumes:
+  mariadb_data:
+
+networks:
+  sprv-network:
+    driver: bridge
